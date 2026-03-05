@@ -376,23 +376,54 @@ let pendingScreenshot = null;
 let chartCum = null, chartMkt = null, chartPer = null;
 
 // ── STORAGE ────────────────────────────────────────────────────────────────
-function save() {
+const API_URL = 'https://script.google.com/macros/s/AKfycbzwwSLnEmiTjXbjomAkul3UwAyPvD8705hkmESEzeCMxb85WNd1KKa49SErO2jI_VXW/exec';
+
+async function saveSingleTrade(trade) {
   try {
-    // Save screenshots separately to avoid quota issues on large images
     const meta = trades.map(t => ({ ...t, screenshot: t.screenshot ? '__ss_'+t.id : null }));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
-    trades.forEach(t => {
-      if (t.screenshot && t.screenshot.startsWith('data:')) {
-        try { localStorage.setItem('ss_'+t.id, t.screenshot); } catch(e) {}
-      }
-    });
-    showSaved();
-  } catch(e) { console.warn('Storage full or error', e); }
+    if (trade.screenshot && trade.screenshot.startsWith('data:')) {
+      try { localStorage.setItem('ss_'+trade.id, trade.screenshot); } catch(e) {}
+    }
+  } catch(e) {}
+  try {
+    const tradeNoSS = { ...trade, screenshot: trade.screenshot ? 'yes' : null };
+    await fetch(API_URL, { method:'POST', body: JSON.stringify({ action:'saveTrade', trade: tradeNoSS }) });
+  } catch(e) { console.warn('Sheets sync failed', e); }
+  showSaved();
 }
+
+async function deleteSingleTrade(id) {
+  try { localStorage.removeItem('ss_'+id); } catch{}
+  try {
+    const meta = trades.map(t => ({ ...t, screenshot: t.screenshot ? '__ss_'+t.id : null }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
+  } catch(e) {}
+  try {
+    await fetch(API_URL, { method:'POST', body: JSON.stringify({ action:'deleteTrade', id }) });
+  } catch(e) {}
+}
+
+function save() { showSaved(); }
+
+async function loadFromSheets() {
+  try {
+    const res = await fetch(API_URL + '?action=getTrades');
+    const data = await res.json();
+    if (data.success && data.trades && data.trades.length > 0) {
+      return data.trades.map(t => {
+        if (t.screenshot === 'yes') t.screenshot = localStorage.getItem('ss_'+t.id) || null;
+        return t;
+      });
+    }
+  } catch(e) {}
+  return null;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return SAMPLE;
+    if (!raw) return null;
     const meta = JSON.parse(raw);
     return meta.map(t => {
       if (t.screenshot && t.screenshot.startsWith('__ss_')) {
@@ -400,7 +431,7 @@ function load() {
       }
       return t;
     });
-  } catch { return SAMPLE; }
+  } catch { return null; }
 }
 function showSaved() {
   const el = document.getElementById('saveIndicator');
@@ -722,13 +753,12 @@ function saveTrade() {
   };
   if (editId) trades = trades.map(t=>t.id===editId?obj:t);
   else trades.unshift(obj);
-  save(); closeModal(); renderCurrent();
+  saveSingleTrade(obj); closeModal(); renderCurrent();
 }
 function deleteTrade(id) {
   if (!confirm('Delete this trade?')) return;
   trades = trades.filter(t=>t.id!==id);
-  try { localStorage.removeItem('ss_'+id); } catch{}
-  save(); renderCurrent();
+  deleteSingleTrade(id); renderCurrent();
 }
 function renderCurrent() {
   const active = document.querySelector('.tab-content.active');
@@ -778,7 +808,9 @@ function uploadForTrade(event, id) {
   if (!file) return;
   readImage(file, url => {
     trades = trades.map(t => t.id===id ? {...t,screenshot:url} : t);
-    save(); renderCurrent();
+    const updatedTrade = trades.find(t=>t.id===id);
+    if(updatedTrade) saveSingleTrade(updatedTrade);
+    renderCurrent();
   });
 }
 
@@ -790,8 +822,73 @@ function openLightbox(src) {
 function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
 
 // ── INIT ──────────────────────────────────────────────────────────────────
-trades = load();
-renderDashboard();
+(async () => {
+  // Show loading
+  document.getElementById('app').innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:60vh;color:#f97316;font-family:DM Mono,monospace;font-size:13px;letter-spacing:3px;flex-direction:column;gap:16px"><div>⟳ SYNCING WITH GOOGLE SHEETS...</div></div>';
+  // Try Google Sheets first, fallback to localStorage
+  const sheetsData = await loadFromSheets();
+  if (sheetsData && sheetsData.length > 0) {
+    trades = sheetsData;
+    // Also update local cache
+    try {
+      const meta = trades.map(t => ({ ...t, screenshot: t.screenshot ? '__ss_'+t.id : null }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
+    } catch(e) {}
+  } else {
+    trades = load() || SAMPLE;
+  }
+  document.getElementById('app').innerHTML = `
+  <div id="tab-dashboard" class="tab-content active"></div>
+  <div id="tab-trades" class="tab-content">
+    <div class="filter-bar" id="filterBar">
+      <button class="filter-btn active" data-market="All" onclick="setFilter('market','All')">All</button>
+      <button class="filter-btn" data-market="Futures" onclick="setFilter('market','Futures')">Futures</button>
+      <button class="filter-btn" data-market="Spot" onclick="setFilter('market','Spot')">Spot</button>
+      <button class="filter-btn" data-market="TradFi" onclick="setFilter('market','TradFi')">TradFi</button>
+      <div class="filter-divider"></div>
+      <button class="filter-btn active" data-side="All" onclick="setFilter('side','All')">All</button>
+      <button class="filter-btn" data-side="Long" onclick="setFilter('side','Long')">Long</button>
+      <button class="filter-btn" data-side="Short" onclick="setFilter('side','Short')">Short</button>
+      <span class="filter-count" id="filterCount"></span>
+    </div>
+    <div class="table-wrap"><table><thead><tr>
+      <th>📷</th><th>DATE</th><th>MARKET</th><th>PAIR</th><th>SIDE</th>
+      <th>ENTRY</th><th>EXIT</th><th>SZ</th><th>LEV</th>
+      <th>P&L</th><th>NET</th><th>TAGS</th><th>STATUS</th><th></th>
+    </tr></thead><tbody id="tradesBody"></tbody></table></div>
+  </div>
+  <div id="tab-calendar" class="tab-content">
+    <div class="cal-layout">
+      <div class="card">
+        <div class="cal-header">
+          <button class="cal-nav" onclick="calPrev()">‹</button>
+          <div class="cal-title" id="calTitle"></div>
+          <button class="cal-nav" onclick="calNext()">›</button>
+        </div>
+        <div class="cal-dow"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+      <div class="card"><div id="dayDetail"><div class="day-empty"><div style="font-size:30px;margin-bottom:8px">📅</div>Click a day to see trades</div></div></div>
+    </div>
+  </div>
+  <div id="tab-analytics" class="tab-content">
+    <div class="analytics-grid">
+      <div class="card"><div class="card-label">TRADE OUTCOMES</div><div class="outcome-grid" id="outcomeGrid"></div><div style="margin-top:14px;display:flex;gap:18px;font-size:12px" id="outcomeStats"></div></div>
+      <div class="card"><div class="card-label">P&L PER TRADE</div><canvas id="chartPerTrade" height="170"></canvas></div>
+      <div class="card"><div class="card-label">MARKET BREAKDOWN</div><div id="marketBreakdown"></div></div>
+      <div class="card"><div class="card-label">KEY METRICS</div><div id="keyMetrics"></div></div>
+    </div>
+  </div>`;
+  // Restore dashboard content area
+  document.getElementById('tab-dashboard').innerHTML = `
+    <div class="stats-grid" id="statsGrid"></div>
+    <div class="charts-row">
+      <div class="card"><div class="card-label">CUMULATIVE P&L CURVE</div><canvas id="chartCumulative" height="185"></canvas></div>
+      <div class="card"><div class="card-label">P&L BY MARKET</div><canvas id="chartMarket" height="185"></canvas></div>
+    </div>
+    <div class="card"><div class="card-label">RECENT TRADES — CHART SCREENSHOTS</div><div class="ss-strip" id="ssStrip"></div></div>`;
+  renderDashboard();
+})();
 </script>
 </body>
 </html>
