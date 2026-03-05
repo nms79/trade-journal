@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Trade Journal — Futures · Spot · TradFi</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060b14;--card:rgba(15,23,42,0.85);--border:rgba(148,163,184,0.12);
+  --text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--dimmer:#475569;
+  --orange:#f97316;--cyan:#22d3ee;--violet:#a78bfa;
+  --green:#34d399;--red:#f87171;
+}
+html,body{min-height:100vh;background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;font-size:13px}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#1e293b;border-radius:3px}
+
+/* HEADER */
+#header{position:sticky;top:0;z-index:99;background:rgba(6,11,20,0.96);border-bottom:1px solid var(--border);padding:13px 28px;display:flex;align-items:center;justify-content:space-between;backdrop-filter:blur(14px)}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#f97316,#ea580c);display:flex;align-items:center;justify-content:center;font-size:18px}
+.logo-title{font-family:'Syne',sans-serif;font-size:17px;font-weight:800;letter-spacing:1px;color:#fff}
+.logo-sub{font-size:9px;color:var(--dim);letter-spacing:3px}
+.nav{display:flex;gap:6px}
+.nav-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:6px 15px;cursor:pointer;font-family:'DM Mono',monospace;font-size:12px;font-weight:600;transition:all 0.2s;letter-spacing:0.5px}
+.nav-btn.active{background:rgba(249,115,22,0.18);border-color:rgba(249,115,22,0.5);color:var(--orange)}
+.header-right{display:flex;align-items:center;gap:10px}
+.save-indicator{font-size:10px;color:var(--green);letter-spacing:1px;opacity:0;transition:opacity 0.3s}
+.save-indicator.show{opacity:1}
+.btn-add{background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;border-radius:9px;padding:8px 18px;cursor:pointer;font-family:'DM Mono',monospace;font-weight:700;font-size:12px;letter-spacing:1px}
+
+/* LAYOUT */
+#app{padding:20px 28px;max-width:1400px;margin:0 auto}
+.tab-content{display:none}.tab-content.active{display:block}
+
+/* CARDS */
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px}
+.card-label{font-size:10px;color:var(--dim);letter-spacing:2px;margin-bottom:12px}
+
+/* STAT GRID */
+.stats-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:18px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;text-align:center}
+.stat-label{font-size:9px;color:var(--dim);letter-spacing:2px;margin-bottom:6px}
+.stat-value{font-family:'Syne',sans-serif;font-size:20px;font-weight:800;margin-bottom:4px}
+.stat-sub{font-size:10px;color:var(--dimmer)}
+
+/* CHARTS ROW */
+.charts-row{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:14px}
+canvas{max-width:100%}
+
+/* SCREENSHOT STRIP */
+.ss-strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.ss-card{min-width:155px;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:12px;flex-shrink:0}
+.ss-pair{font-weight:700;font-size:12px}
+.ss-side{font-size:11px;font-weight:700;margin:4px 0 6px}
+.ss-img{width:100%;height:72px;object-fit:cover;border-radius:6px;cursor:pointer;display:block;border:1px solid var(--border)}
+.ss-upload{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:72px;border:1px dashed rgba(148,163,184,0.2);border-radius:6px;cursor:pointer;color:var(--dimmer);font-size:10px;gap:3px}
+.ss-pnl{margin-top:8px;font-size:11px;font-weight:700}
+.ss-date{font-size:9px;color:var(--dim);margin-top:2px}
+
+/* FILTER BAR */
+.filter-bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center}
+.filter-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:5px 14px;cursor:pointer;font-family:'DM Mono',monospace;font-size:12px;font-weight:600;transition:all 0.2s}
+.filter-btn.active{background:rgba(249,115,22,0.18);border-color:rgba(249,115,22,0.5);color:var(--orange)}
+.filter-divider{width:1px;background:var(--border);height:20px}
+.filter-count{margin-left:auto;font-size:11px;color:var(--dim)}
+
+/* TABLE */
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}
+thead tr{border-bottom:1px solid var(--border)}
+th{padding:10px 11px;text-align:left;font-size:9px;color:var(--dim);letter-spacing:2px;font-weight:600;white-space:nowrap}
+tbody tr{border-bottom:1px solid rgba(148,163,184,0.04);transition:background 0.15s}
+tbody tr:hover td{background:rgba(249,115,22,0.04)}
+tbody tr:nth-child(even) td{background:rgba(255,255,255,0.01)}
+td{padding:7px 11px;vertical-align:middle}
+.badge{border-radius:5px;padding:2px 7px;font-size:10px;font-weight:700}
+.tag{background:rgba(148,163,184,0.08);color:var(--dim);border-radius:4px;padding:1px 5px;font-size:9px;display:inline-block;margin:1px}
+.tbl-thumb{width:46px;height:32px;object-fit:cover;border-radius:5px;cursor:pointer;border:1px solid var(--border);display:block}
+.tbl-upload{display:flex;align-items:center;justify-content:center;width:46px;height:32px;border:1px dashed rgba(148,163,184,0.2);border-radius:5px;cursor:pointer;font-size:16px;color:var(--dimmer)}
+.edit-btn{background:transparent;border:1px solid var(--border);color:var(--dim);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px}
+.del-btn{background:transparent;border:1px solid rgba(248,113,113,0.2);color:var(--red);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px}
+
+/* CALENDAR */
+.cal-layout{display:grid;grid-template-columns:2fr 1fr;gap:18px}
+.cal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.cal-title{font-family:'Syne',sans-serif;font-size:18px;font-weight:800}
+.cal-nav{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px}
+.cal-dow div{text-align:center;font-size:10px;color:var(--dim);padding:4px 0;letter-spacing:1px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-day{border-radius:8px;padding:8px 4px;text-align:center;cursor:default;background:rgba(255,255,255,0.02);border:1px solid transparent;transition:all 0.15s;min-height:56px}
+.cal-day.has-trade{cursor:pointer}
+.cal-day.profit{background:rgba(52,211,153,0.15);border-color:rgba(52,211,153,0.4)}
+.cal-day.loss{background:rgba(248,113,113,0.15);border-color:rgba(248,113,113,0.4)}
+.cal-day.selected{background:rgba(249,115,22,0.25)!important;border-color:var(--orange)!important}
+.cal-dn{font-size:12px;font-weight:400;color:var(--dimmer)}
+.cal-day.has-trade .cal-dn{color:var(--text);font-weight:700}
+.cal-pnl{font-size:10px;font-weight:700;margin-top:2px}
+.cal-cnt{font-size:9px;color:var(--dim);margin-top:1px}
+.day-detail{height:100%}
+.day-trade-card{background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:10px}
+.day-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:220px;color:var(--dimmer);font-size:12px}
+
+/* ANALYTICS */
+.analytics-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.outcome-grid{display:flex;gap:5px;flex-wrap:wrap}
+.outcome-box{width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;cursor:default}
+.win-box{background:rgba(52,211,153,0.25);border:1px solid rgba(52,211,153,0.6)}
+.loss-box{background:rgba(248,113,113,0.25);border:1px solid rgba(248,113,113,0.6)}
+.metric-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(148,163,184,0.05)}
+.progress-bar{height:6px;background:rgba(255,255,255,0.05);border-radius:3px;overflow:hidden;margin:4px 0}
+.progress-fill{height:100%;border-radius:3px}
+
+/* MODAL */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);backdrop-filter:blur(10px);z-index:200;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:#0d1526;border:1px solid rgba(148,163,184,0.15);border-radius:16px;padding:24px;width:540px;max-height:93vh;overflow-y:auto}
+.modal-title{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;margin-bottom:16px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form-field{margin-bottom:0}
+.form-label{font-size:10px;color:var(--dim);letter-spacing:1px;display:block;margin-bottom:4px}
+.form-input{background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.2);color:var(--text);border-radius:8px;padding:8px 12px;font-family:'DM Mono',monospace;font-size:13px;width:100%}
+.form-input:focus{outline:none;border-color:var(--orange)}
+.form-full{grid-column:1/-1}
+.drop-zone{border:2px dashed rgba(148,163,184,0.2);border-radius:10px;padding:16px;text-align:center;background:rgba(255,255,255,0.02);cursor:pointer;transition:border-color 0.2s}
+.drop-zone:hover,.drop-zone.dragover{border-color:var(--orange)}
+.drop-zone .icon{font-size:26px;margin-bottom:5px}
+.drop-zone .hint{font-size:12px;color:var(--dim)}
+.drop-zone .hint2{font-size:10px;color:var(--dimmer);margin-top:3px}
+.preview-wrap{position:relative;display:inline-block}
+.preview-img{max-height:140px;max-width:100%;border-radius:8px;border:1px solid var(--border);display:block}
+.preview-remove{position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.7);border:none;color:#fff;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:12px;line-height:1}
+.modal-actions{display:flex;gap:10px;margin-top:16px}
+.btn-save{flex:1;background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;border-radius:9px;padding:10px;cursor:pointer;font-family:'DM Mono',monospace;font-weight:700;font-size:13px}
+.btn-cancel{flex:1;background:transparent;border:1px solid rgba(148,163,184,0.2);color:var(--muted);border-radius:9px;padding:10px;cursor:pointer;font-family:'DM Mono',monospace;font-size:13px}
+
+/* LIGHTBOX */
+.lightbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.93);backdrop-filter:blur(14px);z-index:500;align-items:center;justify-content:center}
+.lightbox.open{display:flex}
+.lightbox-inner{position:relative}
+.lightbox-img{max-width:90vw;max-height:88vh;border-radius:12px;border:1px solid rgba(148,163,184,0.2)}
+.lightbox-close{position:absolute;top:-12px;right:-12px;width:28px;height:28px;border-radius:50%;background:#1e293b;border:1px solid rgba(148,163,184,0.2);color:var(--muted);cursor:pointer;font-size:14px;line-height:1}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="logo">
+    <div class="logo-icon">📒</div>
+    <div>
+      <div class="logo-title">TRADE JOURNAL</div>
+      <div class="logo-sub">FUTURES · SPOT · TRADFI</div>
+    </div>
+  </div>
+  <div class="nav">
+    <button class="nav-btn active" onclick="switchTab('dashboard')">DASHBOARD</button>
+    <button class="nav-btn" onclick="switchTab('trades')">TRADES</button>
+    <button class="nav-btn" onclick="switchTab('calendar')">CALENDAR</button>
+    <button class="nav-btn" onclick="switchTab('analytics')">ANALYTICS</button>
+  </div>
+  <div class="header-right">
+    <span class="save-indicator" id="saveIndicator">✓ SAVED</span>
+    <button class="btn-add" onclick="openModal()">+ ADD TRADE</button>
+  </div>
+</div>
+
+<div id="app">
+
+  <!-- ── DASHBOARD ── -->
+  <div id="tab-dashboard" class="tab-content active">
+    <div class="stats-grid" id="statsGrid"></div>
+    <div class="charts-row">
+      <div class="card">
+        <div class="card-label">CUMULATIVE P&L CURVE</div>
+        <canvas id="chartCumulative" height="185"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-label">P&L BY MARKET</div>
+        <canvas id="chartMarket" height="185"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">RECENT TRADES — CHART SCREENSHOTS</div>
+      <div class="ss-strip" id="ssStrip"></div>
+    </div>
+  </div>
+
+  <!-- ── TRADES ── -->
+  <div id="tab-trades" class="tab-content">
+    <div class="filter-bar" id="filterBar">
+      <button class="filter-btn active" data-market="All" onclick="setFilter('market','All')">All</button>
+      <button class="filter-btn" data-market="Futures" onclick="setFilter('market','Futures')">Futures</button>
+      <button class="filter-btn" data-market="Spot" onclick="setFilter('market','Spot')">Spot</button>
+      <button class="filter-btn" data-market="TradFi" onclick="setFilter('market','TradFi')">TradFi</button>
+      <div class="filter-divider"></div>
+      <button class="filter-btn active" data-side="All" onclick="setFilter('side','All')">All</button>
+      <button class="filter-btn" data-side="Long" onclick="setFilter('side','Long')">Long</button>
+      <button class="filter-btn" data-side="Short" onclick="setFilter('side','Short')">Short</button>
+      <span class="filter-count" id="filterCount"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>📷</th><th>DATE</th><th>MARKET</th><th>PAIR</th><th>SIDE</th>
+            <th>ENTRY</th><th>EXIT</th><th>SZ</th><th>LEV</th>
+            <th>P&L</th><th>NET</th><th>TAGS</th><th>STATUS</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="tradesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── CALENDAR ── -->
+  <div id="tab-calendar" class="tab-content">
+    <div class="cal-layout">
+      <div class="card">
+        <div class="cal-header">
+          <button class="cal-nav" onclick="calPrev()">‹</button>
+          <div class="cal-title" id="calTitle"></div>
+          <button class="cal-nav" onclick="calNext()">›</button>
+        </div>
+        <div class="cal-dow">
+          <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+      <div class="card">
+        <div id="dayDetail"><div class="day-empty"><div style="font-size:30px;margin-bottom:8px">📅</div>Click a day to see trades</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ANALYTICS ── -->
+  <div id="tab-analytics" class="tab-content">
+    <div class="analytics-grid">
+      <div class="card">
+        <div class="card-label">TRADE OUTCOMES</div>
+        <div class="outcome-grid" id="outcomeGrid"></div>
+        <div style="margin-top:14px;display:flex;gap:18px;font-size:12px" id="outcomeStats"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">P&L PER TRADE</div>
+        <canvas id="chartPerTrade" height="170"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-label">MARKET BREAKDOWN</div>
+        <div id="marketBreakdown"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">KEY METRICS</div>
+        <div id="keyMetrics"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- ADD/EDIT MODAL -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModalOutside(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-title" id="modalTitle">NEW TRADE</div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="form-label">DATE</label>
+        <input class="form-input" type="date" id="fDate"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">MARKET</label>
+        <select class="form-input" id="fMarket">
+          <option>Futures</option><option>Spot</option><option>TradFi</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label class="form-label">PAIR</label>
+        <input class="form-input" type="text" id="fPair" placeholder="BTC/USDT"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">SIDE</label>
+        <select class="form-input" id="fSide">
+          <option>Long</option><option>Short</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label class="form-label">ENTRY $</label>
+        <input class="form-input" type="number" id="fEntry" placeholder="95000"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">EXIT $ (optional)</label>
+        <input class="form-input" type="number" id="fExit" placeholder="leave blank if open"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">SIZE</label>
+        <input class="form-input" type="number" id="fSize" placeholder="0.5"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">LEVERAGE</label>
+        <input class="form-input" type="number" id="fLeverage" placeholder="1" value="1"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">FEES $</label>
+        <input class="form-input" type="number" id="fFees" placeholder="0" value="0"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">TAGS (comma separated)</label>
+        <input class="form-input" type="text" id="fTags" placeholder="momentum, breakout"/>
+      </div>
+      <div class="form-field form-full">
+        <label class="form-label">NOTES</label>
+        <textarea class="form-input" id="fNotes" rows="2" placeholder="Trade rationale, setup notes..." style="resize:vertical"></textarea>
+      </div>
+      <div class="form-field form-full">
+        <label class="form-label">CHART SCREENSHOT</label>
+        <div class="drop-zone" id="dropZone" onclick="document.getElementById('fFile').click()"
+          ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropFile(event)">
+          <input type="file" id="fFile" accept="image/*" style="display:none" onchange="fileChosen(event)"/>
+          <div id="dropContent">
+            <div class="icon">📷</div>
+            <div class="hint">Click or drag & drop chart screenshot</div>
+            <div class="hint2">PNG · JPG · WEBP</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-save" onclick="saveTrade()" id="btnSave">SAVE TRADE</button>
+      <button class="btn-cancel" onclick="closeModal()">CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <div class="lightbox-inner" onclick="event.stopPropagation()">
+    <img class="lightbox-img" id="lightboxImg" src="" alt="chart"/>
+    <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  </div>
+</div>
+
+<script>
+// ── DATA ───────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'tradejournal_v3';
+const MC = { Futures:'#f97316', Spot:'#22d3ee', TradFi:'#a78bfa' };
+const SC = { Long:'#34d399', Short:'#f87171' };
+
+const SAMPLE = [
+  {id:1,date:'2026-02-03',market:'Futures',pair:'BTC/USDT',side:'Long',entry:95200,exit:98400,size:0.5,pnl:1600,fees:18,leverage:5,notes:'Breakout above resistance',tags:['momentum','breakout'],status:'closed',screenshot:null},
+  {id:2,date:'2026-02-05',market:'Spot',pair:'ETH/USDT',side:'Long',entry:2840,exit:2910,size:3,pnl:210,fees:8,leverage:1,notes:'DCA accumulation zone',tags:['dca','accumulation'],status:'closed',screenshot:null},
+  {id:3,date:'2026-02-08',market:'Futures',pair:'SOL/USDT',side:'Short',entry:185,exit:171,size:20,pnl:280,fees:12,leverage:10,notes:'Failed retest + RSI diverge',tags:['short','technical'],status:'closed',screenshot:null},
+  {id:4,date:'2026-02-10',market:'TradFi',pair:'MSTR',side:'Long',entry:312,exit:298,size:10,pnl:-140,fees:5,leverage:1,notes:'Missed stop — held too long',tags:['equity','mistake'],status:'closed',screenshot:null},
+  {id:5,date:'2026-02-12',market:'Futures',pair:'BTC/USDT',side:'Long',entry:97100,exit:101500,size:0.3,pnl:1320,fees:22,leverage:10,notes:'FOMC day squeeze play',tags:['macro','momentum'],status:'closed',screenshot:null},
+  {id:6,date:'2026-02-14',market:'Spot',pair:'AVAX/USDT',side:'Long',entry:38.2,exit:41.6,size:50,pnl:170,fees:4,leverage:1,notes:'Weekly cup & handle',tags:['pattern'],status:'closed',screenshot:null},
+  {id:7,date:'2026-02-18',market:'Futures',pair:'ETH/USDT',side:'Short',entry:2770,exit:2690,size:5,pnl:400,fees:20,leverage:8,notes:'Lower high + volume drop',tags:['short','technical'],status:'closed',screenshot:null},
+  {id:8,date:'2026-02-20',market:'TradFi',pair:'COIN',side:'Long',entry:245,exit:261,size:8,pnl:128,fees:3,leverage:1,notes:'Earnings play — beat EPS',tags:['earnings','equity'],status:'closed',screenshot:null},
+  {id:9,date:'2026-02-22',market:'Futures',pair:'BTC/USDT',side:'Long',entry:99800,exit:96400,size:0.4,pnl:-1360,fees:28,leverage:10,notes:'Stopped out — fake breakout',tags:['loss','fakeout'],status:'closed',screenshot:null},
+  {id:10,date:'2026-02-25',market:'Spot',pair:'BTC/USDT',side:'Long',entry:96200,exit:null,size:0.2,pnl:0,fees:6,leverage:1,notes:'Core position — hold',tags:['core','hodl'],status:'open',screenshot:null},
+  {id:11,date:'2026-02-27',market:'Futures',pair:'SOL/USDT',side:'Long',entry:162,exit:178,size:30,pnl:480,fees:15,leverage:5,notes:'Oversold bounce from 0.618',tags:['fib','long'],status:'closed',screenshot:null},
+  {id:12,date:'2026-03-01',market:'TradFi',pair:'NVDA',side:'Long',entry:118,exit:124,size:15,pnl:90,fees:4,leverage:1,notes:'AI-sector rotation inflow',tags:['sector','equity'],status:'closed',screenshot:null},
+  {id:13,date:'2026-03-03',market:'Futures',pair:'BNB/USDT',side:'Short',entry:595,exit:572,size:3,pnl:69,fees:9,leverage:5,notes:'Exchange token underperform',tags:['short'],status:'closed',screenshot:null},
+  {id:14,date:'2026-03-04',market:'Spot',pair:'ETH/USDT',side:'Long',entry:2650,exit:null,size:2,pnl:0,fees:5,leverage:1,notes:'Adding to existing ETH bag',tags:['dca','accumulation'],status:'open',screenshot:null},
+];
+
+let trades = [];
+let editId = null;
+let filterMarket = 'All', filterSide = 'All';
+let calYear = new Date().getFullYear(), calMonth = new Date().getMonth();
+let selectedDay = null;
+let pendingScreenshot = null;
+let chartCum = null, chartMkt = null, chartPer = null;
+
+// ── STORAGE ────────────────────────────────────────────────────────────────
+function save() {
+  try {
+    // Save screenshots separately to avoid quota issues on large images
+    const meta = trades.map(t => ({ ...t, screenshot: t.screenshot ? '__ss_'+t.id : null }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
+    trades.forEach(t => {
+      if (t.screenshot && t.screenshot.startsWith('data:')) {
+        try { localStorage.setItem('ss_'+t.id, t.screenshot); } catch(e) {}
+      }
+    });
+    showSaved();
+  } catch(e) { console.warn('Storage full or error', e); }
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return SAMPLE;
+    const meta = JSON.parse(raw);
+    return meta.map(t => {
+      if (t.screenshot && t.screenshot.startsWith('__ss_')) {
+        t.screenshot = localStorage.getItem('ss_'+t.id) || null;
+      }
+      return t;
+    });
+  } catch { return SAMPLE; }
+}
+function showSaved() {
+  const el = document.getElementById('saveIndicator');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+// ── UTILS ──────────────────────────────────────────────────────────────────
+const fmt  = n => n >= 0 ? `+$${n.toLocaleString()}` : `-$${Math.abs(n).toLocaleString()}`;
+const fmtP = n => (n >= 0 ? '+' : '') + n.toFixed(1) + '%';
+const pad  = n => String(n).padStart(2,'0');
+function net(t) { return t.pnl - t.fees; }
+function closed() { return trades.filter(t => t.status === 'closed'); }
+function wins()   { return closed().filter(t => net(t) > 0); }
+function losses() { return closed().filter(t => net(t) <= 0); }
+function winRate(){ const c = closed(); return c.length ? wins().length/c.length*100 : 0; }
+function avgWin() { const w = wins(); return w.length ? w.reduce((s,t)=>s+net(t),0)/w.length : 0; }
+function avgLoss(){ const l = losses(); return l.length ? Math.abs(l.reduce((s,t)=>s+net(t),0)/l.length) : 1; }
+function totalPnL(){ return closed().reduce((s,t)=>s+net(t),0); }
+function mktColor(m){ return MC[m]||'#94a3b8'; }
+function mktBg(m){ const c = MC[m]; return c ? c.replace(')',',0.12)').replace('rgb','rgba') : 'rgba(148,163,184,0.12)'; }
+
+// ── TABS ──────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => { if(b.textContent.toLowerCase()===name) b.classList.add('active'); });
+  if (name==='dashboard') renderDashboard();
+  if (name==='trades')    renderTrades();
+  if (name==='calendar')  renderCalendar();
+  if (name==='analytics') renderAnalytics();
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────────────────
+function renderDashboard() {
+  const tp = totalPnL(), wr = winRate(), aw = avgWin(), al = avgLoss(), rr = aw/al;
+  const stats = [
+    { label:'TOTAL P&L',   value:fmt(tp),           sub:closed().length+' closed',       color:tp>=0?'#34d399':'#f87171' },
+    { label:'WIN RATE',    value:fmtP(wr),           sub:wins().length+'W / '+losses().length+'L', color:'#22d3ee' },
+    { label:'RISK:REWARD', value:rr.toFixed(2)+'x',  sub:'avg win $'+aw.toFixed(0),      color:'#a78bfa' },
+    { label:'AVG WIN',     value:'$'+aw.toFixed(0),  sub:'per trade',                     color:'#34d399' },
+    { label:'AVG LOSS',    value:'-$'+al.toFixed(0), sub:'per trade',                     color:'#f87171' },
+    { label:'OPEN POS.',   value:trades.filter(t=>t.status==='open').length, sub:'active', color:'#f97316' },
+  ];
+  document.getElementById('statsGrid').innerHTML = stats.map(s=>`
+    <div class="stat-card">
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value" style="color:${s.color}">${s.value}</div>
+      <div class="stat-sub">${s.sub}</div>
+    </div>`).join('');
+
+  // Cumulative P&L chart
+  const sorted = [...closed()].sort((a,b)=>a.date.localeCompare(b.date));
+  let cum = 0;
+  const cumLabels = [], cumData = [];
+  sorted.forEach(t => { cum += net(t); cumLabels.push(t.date.slice(5)); cumData.push(+cum.toFixed(0)); });
+  if (chartCum) chartCum.destroy();
+  chartCum = new Chart(document.getElementById('chartCumulative'), {
+    type:'line',
+    data:{ labels:cumLabels, datasets:[{ data:cumData, borderColor:'#f97316', backgroundColor:'rgba(249,115,22,0.12)', borderWidth:2, fill:true, tension:0.3, pointRadius:3, pointBackgroundColor:'#f97316' }] },
+    options:{ plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#475569',font:{size:10}},grid:{color:'rgba(148,163,184,0.05)'}}, y:{ticks:{color:'#475569',font:{size:10}},grid:{color:'rgba(148,163,184,0.05)'}} }, animation:false }
+  });
+
+  // Market breakdown chart
+  const mkts = ['Futures','Spot','TradFi'];
+  const mktPnl = mkts.map(m => closed().filter(t=>t.market===m).reduce((s,t)=>s+net(t),0));
+  if (chartMkt) chartMkt.destroy();
+  chartMkt = new Chart(document.getElementById('chartMarket'), {
+    type:'bar',
+    data:{ labels:mkts, datasets:[{ data:mktPnl, backgroundColor:mkts.map(m=>MC[m]+'99'), borderColor:mkts.map(m=>MC[m]), borderWidth:1, borderRadius:6 }] },
+    options:{ plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#94a3b8',font:{size:11}},grid:{display:false}}, y:{ticks:{color:'#475569',font:{size:10}},grid:{color:'rgba(148,163,184,0.05)'}} }, animation:false }
+  });
+
+  // Screenshot strip
+  const strip = document.getElementById('ssStrip');
+  const recent = [...trades].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10);
+  strip.innerHTML = recent.map(t => {
+    const n = net(t);
+    const mktBadgeColor = MC[t.market]||'#94a3b8';
+    const pnlColor = t.status==='open'?'#f97316':n>=0?'#34d399':'#f87171';
+    const pnlText = t.status==='open'?'OPEN':fmt(n);
+    const imgHtml = t.screenshot
+      ? `<img class="ss-img" src="${t.screenshot}" onclick="openLightbox('${t.screenshot.replace(/'/g,"\\'")}')"/>`
+      : `<label class="ss-upload" title="Upload chart"><input type="file" accept="image/*" style="display:none" onchange="uploadForTrade(event,${t.id})"/><span style="font-size:20px">📷</span><span>add chart</span></label>`;
+    return `<div class="ss-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+        <span class="ss-pair">${t.pair}</span>
+        <span style="color:${mktBadgeColor};font-size:9px;font-weight:700">${t.market}</span>
+      </div>
+      <div class="ss-side" style="color:${SC[t.side]}">${t.side} ${t.leverage}x</div>
+      ${imgHtml}
+      <div class="ss-pnl" style="color:${pnlColor}">${pnlText}</div>
+      <div class="ss-date">${t.date}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── TRADES TABLE ──────────────────────────────────────────────────────────
+function setFilter(type, val) {
+  if (type==='market') {
+    filterMarket = val;
+    document.querySelectorAll('[data-market]').forEach(b => b.classList.toggle('active', b.dataset.market===val));
+  } else {
+    filterSide = val;
+    document.querySelectorAll('[data-side]').forEach(b => b.classList.toggle('active', b.dataset.side===val));
+  }
+  renderTrades();
+}
+function renderTrades() {
+  const filtered = [...trades].filter(t =>
+    (filterMarket==='All'||t.market===filterMarket) &&
+    (filterSide==='All'||t.side===filterSide)
+  ).sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('filterCount').textContent = filtered.length+' trades · '+filtered.filter(t=>t.screenshot).length+' with screenshots';
+  const tbody = document.getElementById('tradesBody');
+  tbody.innerHTML = filtered.map((t,i) => {
+    const n = net(t);
+    const mktColor2 = MC[t.market]||'#94a3b8';
+    const imgCell = t.screenshot
+      ? `<img class="tbl-thumb" src="${t.screenshot}" onclick="openLightbox('${t.screenshot.replace(/'/g,"\\'")}')"/>`
+      : `<label class="tbl-upload" title="Upload chart"><input type="file" accept="image/*" style="display:none" onchange="uploadForTrade(event,${t.id})"/>📷</label>`;
+    const tags = t.tags.map(tg=>`<span class="tag">${tg}</span>`).join('');
+    return `<tr>
+      <td>${imgCell}</td>
+      <td style="color:#94a3b8;white-space:nowrap">${t.date}</td>
+      <td><span class="badge" style="background:${mktColor2}18;color:${mktColor2};border:1px solid ${mktColor2}40">${t.market}</span></td>
+      <td style="font-weight:700">${t.pair}</td>
+      <td style="color:${SC[t.side]};font-weight:700">${t.side}</td>
+      <td style="color:#94a3b8">$${t.entry?.toLocaleString()}</td>
+      <td style="color:#94a3b8">${t.exit?'$'+t.exit.toLocaleString():'—'}</td>
+      <td style="color:#94a3b8">${t.size}</td>
+      <td style="color:#94a3b8">${t.leverage}x</td>
+      <td style="color:${t.pnl>=0?'#34d399':'#f87171'};font-weight:700">${t.status==='open'?'—':fmt(t.pnl)}</td>
+      <td style="color:${n>=0?'#34d399':'#f87171'};font-weight:700">${t.status==='open'?'—':fmt(n)}</td>
+      <td>${tags}</td>
+      <td style="color:${t.status==='open'?'#f97316':'#475569'};font-size:10px;font-weight:700">${t.status.toUpperCase()}</td>
+      <td><button class="edit-btn" onclick="openEdit(${t.id})">✎</button> <button class="del-btn" onclick="deleteTrade(${t.id})">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── CALENDAR ─────────────────────────────────────────────────────────────
+function calPrev() { calMonth--; if(calMonth<0){calMonth=11;calYear--;} selectedDay=null; renderCalendar(); }
+function calNext() { calMonth++; if(calMonth>11){calMonth=0;calYear++;} selectedDay=null; renderCalendar(); }
+function renderCalendar() {
+  const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('calTitle').textContent = months[calMonth]+' '+calYear;
+  const daysInMonth = new Date(calYear,calMonth+1,0).getDate();
+  const firstDay = new Date(calYear,calMonth,1).getDay();
+  // Build day map
+  const dayMap = {};
+  trades.forEach(t => {
+    if (!dayMap[t.date]) dayMap[t.date] = { pnl:0, count:0 };
+    dayMap[t.date].pnl   += t.status==='closed' ? net(t) : 0;
+    dayMap[t.date].count += 1;
+  });
+  let html = Array(firstDay).fill('<div></div>').join('');
+  for (let d=1; d<=daysInMonth; d++) {
+    const key = `${calYear}-${pad(calMonth+1)}-${pad(d)}`;
+    const info = dayMap[key];
+    const hasTrade = !!info;
+    const isProfit = info?.pnl > 0;
+    const isLoss   = info?.pnl < 0;
+    const isSel    = selectedDay===key;
+    let cls = 'cal-day';
+    if (hasTrade) cls += isProfit?' profit':isLoss?' loss':'';
+    if (isSel) cls += ' selected';
+    if (hasTrade) cls += ' has-trade';
+    const pnlColor = isProfit?'#34d399':isLoss?'#f87171':'#94a3b8';
+    const extra = hasTrade ? `<div class="cal-pnl" style="color:${pnlColor}">${info.pnl>=0?'+':''}$${Math.abs(info.pnl).toFixed(0)}</div><div class="cal-cnt">${info.count}t</div>` : '';
+    html += `<div class="${cls}" onclick="selectDay('${key}')" ><div class="cal-dn">${d}</div>${extra}</div>`;
+  }
+  document.getElementById('calGrid').innerHTML = html;
+  renderDayDetail();
+}
+function selectDay(key) {
+  selectedDay = key;
+  renderCalendar();
+}
+function renderDayDetail() {
+  const el = document.getElementById('dayDetail');
+  if (!selectedDay) { el.innerHTML = '<div class="day-empty"><div style="font-size:30px;margin-bottom:8px">📅</div>Click a day to see trades</div>'; return; }
+  const dayTrades = trades.filter(t=>t.date===selectedDay);
+  let html = `<div style="font-size:10px;color:#64748b;letter-spacing:2px;margin-bottom:12px">TRADES — ${selectedDay}</div>`;
+  if (!dayTrades.length) { html += '<div style="color:#475569;font-size:13px">No trades this day.</div>'; el.innerHTML=html; return; }
+  html += dayTrades.map(t => {
+    const n = net(t);
+    const imgHtml = t.screenshot ? `<img src="${t.screenshot}" onclick="openLightbox('${t.screenshot.replace(/'/g,"\\'")}');event.stopPropagation()" style="width:100%;height:90px;object-fit:cover;border-radius:6px;margin-bottom:8px;cursor:pointer;border:1px solid rgba(148,163,184,0.1)"/>` : '';
+    return `<div class="day-trade-card">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="font-weight:700">${t.pair}</span>
+        <span style="color:${MC[t.market]||'#94a3b8'};font-size:11px">${t.market}</span>
+      </div>
+      ${imgHtml}
+      <div style="display:flex;gap:8px;font-size:11px;margin-bottom:6px">
+        <span style="color:${SC[t.side]};font-weight:700">${t.side}</span>
+        <span style="color:#64748b">${t.leverage}x · sz ${t.size}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px">
+        <span style="color:#64748b">$${t.entry} → ${t.exit?'$'+t.exit:'open'}</span>
+        <span style="color:${n>=0?'#34d399':'#f87171'};font-weight:700">${t.status==='open'?'OPEN':fmt(n)}</span>
+      </div>
+      ${t.notes?`<div style="margin-top:8px;font-size:11px;color:#64748b;border-top:1px solid rgba(148,163,184,0.06);padding-top:8px">${t.notes}</div>`:''}
+    </div>`;
+  }).join('');
+  el.innerHTML = html;
+}
+
+// ── ANALYTICS ─────────────────────────────────────────────────────────────
+function renderAnalytics() {
+  const cl = closed(), w = wins(), l = losses(), wr = winRate(), aw = avgWin(), al = avgLoss(), rr = aw/al;
+  // Outcomes
+  const og = document.getElementById('outcomeGrid');
+  og.innerHTML = [...cl].sort((a,b)=>a.date.localeCompare(b.date)).map(t => {
+    const n = net(t);
+    return `<div class="outcome-box ${n>0?'win-box':'loss-box'}" title="${t.pair} ${fmt(n)}">${n>0?'✓':'✗'}</div>`;
+  }).join('');
+  document.getElementById('outcomeStats').innerHTML = `
+    <span><span style="color:#34d399;font-weight:700">${w.length}</span> <span style="color:#64748b">wins</span></span>
+    <span><span style="color:#f87171;font-weight:700">${l.length}</span> <span style="color:#64748b">losses</span></span>
+    <span><span style="color:#22d3ee;font-weight:700">${wr.toFixed(1)}%</span> <span style="color:#64748b">win rate</span></span>`;
+  // Per trade chart
+  const sorted = [...cl].sort((a,b)=>a.date.localeCompare(b.date));
+  if (chartPer) chartPer.destroy();
+  chartPer = new Chart(document.getElementById('chartPerTrade'), {
+    type:'bar',
+    data:{ labels:sorted.map(t=>t.pair), datasets:[{ data:sorted.map(t=>net(t)), backgroundColor:sorted.map(t=>net(t)>=0?'rgba(52,211,153,0.5)':'rgba(248,113,113,0.5)'), borderColor:sorted.map(t=>net(t)>=0?'#34d399':'#f87171'), borderWidth:1, borderRadius:4 }] },
+    options:{ plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#475569',font:{size:8}},grid:{display:false}}, y:{ticks:{color:'#475569',font:{size:9}},grid:{color:'rgba(148,163,184,0.05)'}} }, animation:false }
+  });
+  // Market breakdown
+  const mkts = ['Futures','Spot','TradFi'];
+  const mktData = mkts.map(m => ({ name:m, pnl:cl.filter(t=>t.market===m).reduce((s,t)=>s+net(t),0), count:cl.filter(t=>t.market===m).length }));
+  const maxPnl = Math.max(...mktData.map(m=>Math.abs(m.pnl)),1);
+  document.getElementById('marketBreakdown').innerHTML = mktData.map(m=>`
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+        <span style="color:${MC[m.name]};font-weight:700;font-size:13px">${m.name}</span>
+        <span style="color:${m.pnl>=0?'#34d399':'#f87171'};font-weight:700;font-size:13px">${fmt(m.pnl)}</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100,Math.abs(m.pnl)/maxPnl*100)}%;background:${m.pnl>=0?MC[m.name]:'#f87171'}"></div></div>
+      <div style="font-size:10px;color:#475569;margin-top:3px">${m.count} trades</div>
+    </div>`).join('');
+  // Key metrics
+  const bestTrade = cl.length ? Math.max(...cl.map(t=>net(t))) : 0;
+  const worstTrade = cl.length ? Math.min(...cl.map(t=>net(t))) : 0;
+  const metrics = [
+    ['Total Trades', cl.length],
+    ['Win Rate', wr.toFixed(1)+'%'],
+    ['Avg Win', '$'+aw.toFixed(0)],
+    ['Avg Loss', '-$'+al.toFixed(0)],
+    ['Risk:Reward', rr.toFixed(2)+'x'],
+    ['Total Fees Paid', '$'+cl.reduce((s,t)=>s+t.fees,0).toFixed(0)],
+    ['Best Trade', cl.length?fmt(bestTrade):'—'],
+    ['Worst Trade', cl.length?fmt(worstTrade):'—'],
+    ['Open Positions', trades.filter(t=>t.status==='open').length],
+    ['With Screenshots', trades.filter(t=>t.screenshot).length],
+  ];
+  document.getElementById('keyMetrics').innerHTML = metrics.map(([k,v])=>`
+    <div class="metric-row">
+      <span style="color:#64748b;font-size:12px">${k}</span>
+      <span style="color:#e2e8f0;font-weight:700;font-size:12px">${v}</span>
+    </div>`).join('');
+}
+
+// ── MODAL ─────────────────────────────────────────────────────────────────
+function openModal() {
+  editId = null; pendingScreenshot = null;
+  document.getElementById('modalTitle').textContent = 'NEW TRADE';
+  document.getElementById('btnSave').textContent = 'SAVE TRADE';
+  ['fDate','fPair','fEntry','fExit','fNotes','fTags'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('fMarket').value='Futures';
+  document.getElementById('fSide').value='Long';
+  document.getElementById('fLeverage').value='1';
+  document.getElementById('fFees').value='0';
+  resetDropZone();
+  document.getElementById('modalOverlay').classList.add('open');
+}
+function openEdit(id) {
+  const t = trades.find(x=>x.id===id);
+  if(!t) return;
+  editId = id; pendingScreenshot = t.screenshot;
+  document.getElementById('modalTitle').textContent = 'EDIT TRADE';
+  document.getElementById('btnSave').textContent = 'UPDATE TRADE';
+  document.getElementById('fDate').value = t.date;
+  document.getElementById('fMarket').value = t.market;
+  document.getElementById('fPair').value = t.pair;
+  document.getElementById('fSide').value = t.side;
+  document.getElementById('fEntry').value = t.entry;
+  document.getElementById('fExit').value = t.exit||'';
+  document.getElementById('fSize').value = t.size;
+  document.getElementById('fLeverage').value = t.leverage;
+  document.getElementById('fFees').value = t.fees;
+  document.getElementById('fNotes').value = t.notes;
+  document.getElementById('fTags').value = t.tags.join(', ');
+  if (t.screenshot) showPreview(t.screenshot); else resetDropZone();
+  document.getElementById('modalOverlay').classList.add('open');
+}
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+function closeModalOutside(e) { if(e.target===document.getElementById('modalOverlay')) closeModal(); }
+
+function saveTrade() {
+  const date = document.getElementById('fDate').value;
+  const pair = document.getElementById('fPair').value.trim().toUpperCase();
+  const entry = parseFloat(document.getElementById('fEntry').value);
+  if (!date||!pair||!entry) { alert('Date, Pair and Entry are required.'); return; }
+  const exit = parseFloat(document.getElementById('fExit').value)||null;
+  const size = parseFloat(document.getElementById('fSize').value)||1;
+  const side = document.getElementById('fSide').value;
+  const leverage = parseFloat(document.getElementById('fLeverage').value)||1;
+  const fees = parseFloat(document.getElementById('fFees').value)||0;
+  const pnl = exit ? (exit-entry)*size*(side==='Long'?1:-1) : 0;
+  const obj = {
+    id:editId||Date.now(), date, market:document.getElementById('fMarket').value,
+    pair, side, entry, exit, size, leverage, fees, pnl,
+    notes:document.getElementById('fNotes').value,
+    tags:document.getElementById('fTags').value.split(',').map(s=>s.trim()).filter(Boolean),
+    status:exit?'closed':'open', screenshot:pendingScreenshot
+  };
+  if (editId) trades = trades.map(t=>t.id===editId?obj:t);
+  else trades.unshift(obj);
+  save(); closeModal(); renderCurrent();
+}
+function deleteTrade(id) {
+  if (!confirm('Delete this trade?')) return;
+  trades = trades.filter(t=>t.id!==id);
+  try { localStorage.removeItem('ss_'+id); } catch{}
+  save(); renderCurrent();
+}
+function renderCurrent() {
+  const active = document.querySelector('.tab-content.active');
+  if (!active) return;
+  const id = active.id.replace('tab-','');
+  if(id==='dashboard') renderDashboard();
+  else if(id==='trades') renderTrades();
+  else if(id==='calendar') renderCalendar();
+  else if(id==='analytics') renderAnalytics();
+}
+
+// ── FILE UPLOAD ───────────────────────────────────────────────────────────
+function dragOver(e) { e.preventDefault(); document.getElementById('dropZone').classList.add('dragover'); }
+function dragLeave(e) { document.getElementById('dropZone').classList.remove('dragover'); }
+function dropFile(e) {
+  e.preventDefault(); document.getElementById('dropZone').classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) readImage(file, url => { pendingScreenshot=url; showPreview(url); });
+}
+function fileChosen(e) {
+  const file = e.target.files[0];
+  if (file) readImage(file, url => { pendingScreenshot=url; showPreview(url); });
+}
+function readImage(file, cb) {
+  const r = new FileReader();
+  r.onload = e => cb(e.target.result);
+  r.readAsDataURL(file);
+}
+function showPreview(url) {
+  document.getElementById('dropContent').innerHTML = `
+    <div class="preview-wrap">
+      <img class="preview-img" src="${url}"/>
+      <button class="preview-remove" onclick="removePreview(event)">✕</button>
+    </div>`;
+}
+function removePreview(e) {
+  e.stopPropagation(); pendingScreenshot=null; resetDropZone();
+}
+function resetDropZone() {
+  document.getElementById('dropContent').innerHTML = `
+    <div class="icon">📷</div>
+    <div class="hint">Click or drag & drop chart screenshot</div>
+    <div class="hint2">PNG · JPG · WEBP</div>`;
+}
+function uploadForTrade(event, id) {
+  const file = event.target.files[0];
+  if (!file) return;
+  readImage(file, url => {
+    trades = trades.map(t => t.id===id ? {...t,screenshot:url} : t);
+    save(); renderCurrent();
+  });
+}
+
+// ── LIGHTBOX ──────────────────────────────────────────────────────────────
+function openLightbox(src) {
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightbox').classList.add('open');
+}
+function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+trades = load();
+renderDashboard();
+</script>
+</body>
+</html>
